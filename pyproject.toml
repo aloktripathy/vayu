@@ -5,6 +5,13 @@ description = ""
 authors = ["Alok <alokrant@gmail.com>"]
 readme = "README.md"
 license = "MIT"
+packages = [{ include = "vayu" }]
+
+[tool.poetry.repositories]
+github = { url = "https://upload.pypi.org/legacy/" }
+
+[tool.poetry.publish]
+repository = "github"
 
 [tool.poetry.dependencies]
 python = "^3.12"
