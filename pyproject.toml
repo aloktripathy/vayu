@@ -1,6 +1,6 @@
 [tool.poetry]
 name = "vayu"
-version = "0.2"
+version = "0.4"
 description = ""
 authors = ["Alok <alokrant@gmail.com>"]
 readme = "README.md"
