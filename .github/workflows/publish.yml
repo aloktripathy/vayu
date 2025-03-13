@@ -1,4 +1,4 @@
-name: Publish to GitHub Packages
+name: Publish to PyPI
 
 on:
   push:
@@ -7,24 +7,18 @@ on:
 
 permissions:
   contents: write
-  packages: write
+  id-token: write  # <-- needed for OpenID Connect
+  # packages: write  # Not strictly needed if you're not uploading to GH Packages
 
 jobs:
   release:
     runs-on: ubuntu-latest
 
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v3
+      - uses: actions/checkout@v3
 
       - name: Install Poetry
         run: pip install poetry
-
-      - name: Configure Poetry for GitHub Packages
-        run: poetry config repositories.github "https://pypi.github.com/aloktripathy"
-
-      - name: Authenticate Poetry with GitHub Packages
-        run: poetry config pypi-token.github ${{ secrets.GH_TOKEN }}
 
       - name: Install dependencies
         run: poetry install
@@ -50,8 +44,8 @@ jobs:
           git tag ${{ env.NEW_TAG }}
           git push origin main --tags
 
-      - name: Build package
+      - name: Build
         run: poetry build
 
-      - name: Publish package to GitHub Packages
-        run: poetry publish --repository github
+      - name: Publish to PyPI (OIDC / trusted publisher)
+        run: poetry publish
