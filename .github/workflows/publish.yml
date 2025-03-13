@@ -16,7 +16,10 @@ jobs:
       - name: Install Poetry
         run: pip install poetry
 
-      - name: Configure Poetry
+      - name: Configure Poetry for GitHub Packages
+        run: poetry config repositories.github "https://pypi.github.com/aloktripathy"
+
+      - name: Authenticate Poetry with GitHub Packages
         run: poetry config pypi-token.github ${{ secrets.GH_TOKEN }}
 
       - name: Install dependencies
@@ -43,5 +46,8 @@ jobs:
           git tag ${{ env.NEW_TAG }}
           git push origin main --tags
 
-      - name: Publish to GitHub Packages
-        run: poetry publish --build
+      - name: Build package
+        run: poetry build
+
+      - name: Publish package to GitHub Packages
+        run: poetry publish --repository github
