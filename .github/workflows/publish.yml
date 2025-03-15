@@ -4,10 +4,6 @@ on:
   push:
     branches: [ "main" ]
 
-permissions:
-  contents: write
-  id-token: write  # Required for PyPI "trusted publisher" OIDC
-
 jobs:
   release:
     runs-on: ubuntu-latest
@@ -49,5 +45,11 @@ jobs:
       - name: Build package
         run: poetry build
 
-      - name: Publish to PyPI (OIDC)
+      - name: Configure Poetry for PyPI
+        run: poetry config pypi-token.pypi ${{ secrets.PYPI_TOKEN }}
+
+      - name: Publish to PyPI (token-based)
         run: poetry publish
+
+#      - name: Publish to PyPI (OIDC)
+#        run: poetry publish
