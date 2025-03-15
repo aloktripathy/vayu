@@ -7,15 +7,19 @@ on:
 
 permissions:
   contents: write
-  id-token: write  # <-- needed for OpenID Connect
-  # packages: write  # Not strictly needed if you're not uploading to GH Packages
+  id-token: write  # Required for PyPI Trusted Publisher (OIDC)
 
 jobs:
   release:
     runs-on: ubuntu-latest
 
     steps:
-      - uses: actions/checkout@v3
+      - name: Check out repository
+        uses: actions/checkout@v3
+        with:
+          # Must fetch all commits/tags so `git describe` sees the latest tag
+          fetch-depth: 0
+          fetch-tags: true
 
       - name: Install Poetry
         run: pip install poetry
@@ -26,14 +30,18 @@ jobs:
       - name: Bump version (minor)
         id: version
         run: |
+          # This ensures we have all tags
           git fetch --tags
-          LATEST_TAG=$(git describe --tags --abbrev=0 || echo "0.0")
+          
+          # Attempt to find latest tag describing HEAD. If it fails, fallback to "0.0"
+          LATEST_TAG=$(git describe --tags --abbrev=0 2>/dev/null || echo "0.0")
+          
           IFS='.' read -r MAJOR MINOR PATCH <<< "$LATEST_TAG"
           NEW_TAG="$MAJOR.$((MINOR + 1))"
-          echo "NEW_TAG=$NEW_TAG" >> $GITHUB_ENV
+          echo "NEW_TAG=$NEW_TAG" >> "$GITHUB_ENV"
 
       - name: Update version in pyproject.toml
-        run: poetry version ${{ env.NEW_TAG }}
+        run: poetry version "${{ env.NEW_TAG }}"
 
       - name: Commit and push new version
         run: |
@@ -41,11 +49,12 @@ jobs:
           git config --global user.email "actions@github.com"
           git add pyproject.toml
           git commit -m "Bump version to ${{ env.NEW_TAG }}"
-          git tag ${{ env.NEW_TAG }}
+          git tag "${{ env.NEW_TAG }}"
           git push origin main --tags
 
-      - name: Build
+      - name: Build package
         run: poetry build
 
-      - name: Publish to PyPI (OIDC / trusted publisher)
+      # Uses the new OIDC-based "trusted publisher" – no pypi-token necessary.
+      - name: Publish package to PyPI
         run: poetry publish
