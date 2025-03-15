@@ -1,60 +1,53 @@
-name: Publish to PyPI
+name: Publish to PyPi
 
 on:
   push:
-    branches:
-      - main
+    branches: [ "main" ]
 
 permissions:
   contents: write
-  id-token: write  # Required for PyPI Trusted Publisher (OIDC)
+  id-token: write  # Required for PyPI "trusted publisher" OIDC
 
 jobs:
   release:
     runs-on: ubuntu-latest
-
     steps:
-      - name: Check out repository
+      - name: Check out code
         uses: actions/checkout@v3
         with:
-          # Must fetch all commits/tags so `git describe` sees the latest tag
           fetch-depth: 0
           fetch-tags: true
 
       - name: Install Poetry
         run: pip install poetry
 
-      - name: Install dependencies
-        run: poetry install
-
-      - name: Bump version (minor)
-        id: version
+      - name: Get version from pyproject.toml
+        id: get_version
         run: |
-          # This ensures we have all tags
+          # Use Poetry to read only the version (e.g. "0.5.3")
+          VERSION_FROM_TOML=$(poetry version -s)
+          echo "VERSION_FROM_TOML=$VERSION_FROM_TOML"
+          echo "version=$VERSION_FROM_TOML" >> $GITHUB_OUTPUT
+
+      - name: Check if version is new and tag it
+        run: |
+          # Make sure we have all tags locally:
           git fetch --tags
           
-          # Attempt to find latest tag describing HEAD. If it fails, fallback to "0.0"
-          LATEST_TAG=$(git describe --tags --abbrev=0 2>/dev/null || echo "0.0")
+          # If we already have a tag with this name, do nothing:
+          if git tag --list | grep -qx "${{ steps.get_version.outputs.version }}"; then
+            echo "Tag '${{ steps.get_version.outputs.version }}' already exists; skipping publish."
+            exit 0
+          fi
           
-          IFS='.' read -r MAJOR MINOR PATCH <<< "$LATEST_TAG"
-          NEW_TAG="$MAJOR.$((MINOR + 1))"
-          echo "NEW_TAG=$NEW_TAG" >> "$GITHUB_ENV"
-
-      - name: Update version in pyproject.toml
-        run: poetry version "${{ env.NEW_TAG }}"
-
-      - name: Commit and push new version
-        run: |
-          git config --global user.name "github-actions"
-          git config --global user.email "actions@github.com"
-          git add pyproject.toml
-          git commit -m "Bump version to ${{ env.NEW_TAG }}"
-          git tag "${{ env.NEW_TAG }}"
-          git push origin main --tags
+          # Otherwise, create and push a new tag:
+          git config user.name "github-actions"
+          git config user.email "actions@github.com"
+          git tag "${{ steps.get_version.outputs.version }}"
+          git push origin "${{ steps.get_version.outputs.version }}"
 
       - name: Build package
         run: poetry build
 
-      # Uses the new OIDC-based "trusted publisher" – no pypi-token necessary.
-      - name: Publish package to PyPI
+      - name: Publish to PyPI (OIDC)
         run: poetry publish
