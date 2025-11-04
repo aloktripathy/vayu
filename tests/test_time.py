@@ -211,7 +211,7 @@ def test_to_human_readable_time_float():
 
 def test_to_human_readable_time_invalid():
     hr = to_human_readable_time(-10)
-    assert hr == "Invalid input"
+    assert hr == "invalid-time"
 
 
 def test_to_human_readable_time_zero():

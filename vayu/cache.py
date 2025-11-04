@@ -1,5 +1,4 @@
-import json
-import os
+import asyncio
 from abc import ABC, abstractmethod
 from datetime import timedelta
 from functools import wraps
@@ -8,6 +7,15 @@ from pathlib import Path
 from time import time
 from typing import Callable, Any, Union, Dict, Tuple, Optional
 import pickle
+from aiofiles import os as async_os
+from aiofiles import open as async_open
+
+try:
+    import orjson
+    _use_orjson = True
+except ImportError:
+    import json
+    _use_orjson = False
 
 from vayu.log import L
 from vayu.time import time_now, from_timestamp
@@ -45,14 +53,6 @@ class Serializer(ABC):
         pass
 
 
-class NoOpSerializer(Serializer):
-    def serialize(self, obj: Any) -> bytes:
-        return obj
-
-    def deserialize(self, bts: bytes) -> Any:
-        return bts
-
-
 class Pickler(Serializer):
     def serialize(self, obj: Any) -> bytes:
         return pickle.dumps(obj, protocol=pickle.HIGHEST_PROTOCOL)
@@ -63,10 +63,16 @@ class Pickler(Serializer):
 
 class Jsoner(Serializer):
     def serialize(self, obj: Any) -> bytes:
-        return json.dumps(obj).encode()
+        if _use_orjson:
+            return orjson.dumps(obj)
+        else:
+            return json.dumps(obj).encode()
 
     def deserialize(self, bts: bytes) -> Any:
-        return json.loads(bts)
+        if _use_orjson:
+            return orjson.loads(bts)
+        else:
+            return json.loads(bts.decode())
 
 
 class Cache(ABC):
@@ -74,12 +80,12 @@ class Cache(ABC):
         self._serializer = serializer
 
     def cached(
-        self,
-        ttl: Union[timedelta, float] = None,
-        prefix: str = None,
-        key: Union[str, Callable] = None,
-        serializer: Serializer = None,
-        log: bool = True,
+            self,
+            ttl: Union[timedelta, float] = None,
+            prefix: str = None,
+            key: Union[str, Callable] = None,
+            serializer: Serializer = None,
+            log: bool = True,
     ):
         """Used as decorator to cache function calls.
 
@@ -96,72 +102,74 @@ class Cache(ABC):
 
         """
         serializer = serializer or self._serializer
-        ttl = ttl or timedelta(days=365 * 10)
-        if not isinstance(ttl, timedelta):
-            ttl = timedelta(seconds=ttl)
-        if ttl.total_seconds() <= 0:
-            raise ValueError("ttl must be positive")
+        if ttl is not None:
+            if not isinstance(ttl, timedelta):
+                ttl = timedelta(seconds=ttl)
+            if ttl.total_seconds() <= 0:
+                raise ValueError("ttl must be positive")
 
         @auto_adapt_to_methods
         def decorator(func):
             f_name = func.__name__
+            if not asyncio.iscoroutinefunction(func):
+                raise NotImplementedError("@cached can be used only with coroutines.")
 
             @wraps(func)
-            def inner(*args, **kwargs):
+            async def async_inner(*args, **kwargs):
                 t = time()
                 k = self._key(func, prefix=prefix, key=key, args=args, kwargs=kwargs)
                 t_del = time() - t
                 if 0.001 < t_del and log:
                     L.warn(f"Key construction for cached fn `{f_name}` took too long: {t_del:.6f}s")
 
-                got = self._read(k)
+                got = await self._read(k)
                 if got is not None:
                     return serializer.deserialize(got)
                 t = time()
-                result = func(*args, **kwargs)
+                result = await func(*args, **kwargs)
                 t_del = time() - t
                 if log:
                     L.info(f"@cached({f_name}) - CACHE MISS | took: {t_del:.6}s")
-                self._write(k, serializer.serialize(result), ttl)
+                await self._write(k, serializer.serialize(result), ttl)
                 return result
 
             @wraps(func)
-            def evict(*args, **kwargs):
+            async def evict(*args, **kwargs):
                 k = self._key(func, prefix=prefix, key=key, args=args, kwargs=kwargs)
-                self._delete(k)
+                await self._delete(k)
 
-            inner.evict = evict
+            async_inner.evict = evict
 
-            return inner
+            return async_inner
 
         return decorator
 
-    def read(self, key: str) -> Any:
-        got = self._read(key)
+    async def read(self, key: str) -> Any:
+        got = await self._read(key)
         return None if got is None else self._serializer.deserialize(got)
 
-    def write(self, key: str, value: Any, ttl: timedelta):
-        return self._write(key, self._serializer.serialize(value), ttl)
+    async def write(self, key: str, value: Any, ttl: timedelta):
+        return await self._write(key, self._serializer.serialize(value), ttl)
 
     @abstractmethod
-    def _read(self, key: str) -> Any:
+    async def _read(self, key: str) -> Any:
         raise NotImplementedError
 
     @abstractmethod
-    def _write(self, key: str, value: Any, ttl: timedelta):
+    async def _write(self, key: str, value: Any, ttl: timedelta):
         raise NotImplementedError
 
     @abstractmethod
-    def _delete(self, key: str):
+    async def _delete(self, key: str):
         raise NotImplementedError
 
     @staticmethod
     def _key(
-        fn: Callable,
-        prefix: str = None,
-        key: Union[str, Callable] = None,
-        args: Tuple = None,
-        kwargs: Dict = None,
+            fn: Callable,
+            prefix: str = None,
+            key: Union[str, Callable] = None,
+            args: Tuple = None,
+            kwargs: Dict = None,
     ) -> str:
         is_method = hasattr(fn, "__self__")
 
@@ -172,8 +180,10 @@ class Cache(ABC):
         if prefix:
             parts.append(prefix)
         else:
-            parts.append(fn.__module__)
-            parts.append(fn.__qualname__)
+            parts.append(str(fn.__module__))
+            if is_method:
+                parts.append(str(fn.__self__.__class__.__name__))
+            parts.append(fn.__name__)
         parts = [".".join(parts)]
         if callable(key):
             parts.append(key(*args, **kwargs))
@@ -183,64 +193,73 @@ class Cache(ABC):
         return ":".join(parts)
 
 
-class InMemCache(Cache):
-    def __init__(self, serializer: Serializer = None):
-        super().__init__(serializer or NoOpSerializer())
-        self._d = dict()
-
-    def _write(self, key: str, value: bytes, ttl: timedelta):
-        self._d[key] = (value, time_now(with_ms=True) + ttl)
-
-    def _read(self, key: str) -> Optional[bytes]:
-        got = self._d.get(key)
-        if got is None:
-            return None
-        value, expiry_time = got
-        if expiry_time < time_now(with_ms=True):
-            self._delete(key)
-            return None
-        return value
-
-    def _delete(self, key: str):
-        self._d.pop(key, None)
-
-
 class FileCache(Cache):
     def __init__(self, path: str, serializer: Serializer = None):
         super().__init__(serializer or Pickler())
         self._path = Path(path)
         self._ttl_bytes_length = 8
 
-    def _write(self, key: str, value: bytes, ttl: timedelta):
+    async def _write(self, key: str, value: bytes, ttl: timedelta):
         expiry_time = time_now(with_ms=True) + ttl
         ttl_bytes = int(expiry_time.timestamp() * 1e6).to_bytes(
             length=self._ttl_bytes_length, byteorder="big"
         )
         bts = ttl_bytes + value
-        with open(self._path / key, "wb") as f:
-            f.write(bts)
+        async with async_open(self._path / key, "wb") as f:
+            await f.write(bts)
 
-    def _read(self, key: str) -> Optional[bytes]:
+    async def _read(self, key: str) -> Optional[bytes]:
         try:
-            with open(self._path / key, "rb") as f:
-                ttl_bytes = f.read(self._ttl_bytes_length)
+            async with async_open(self._path / key, "rb") as f:
+                ttl_bytes = await f.read(self._ttl_bytes_length)
                 ttl = from_timestamp(int.from_bytes(ttl_bytes, "big") / 1e6)
                 if ttl < time_now(with_ms=True):
                     bts = None
                 else:
-                    bts = f.read()
+                    bts = await f.read()
         except FileNotFoundError:
             return None
 
         if bts is None:
-            self._delete(key)
+            await self._delete(key)
         return bts
 
-    def _delete(self, key: str):
-        os.remove(self._path / key)
+    async def _delete(self, key: str):
+        await async_os.remove(self._path / key)
+
+    # Use
+    async def async_open(path: Path, mode: str):
+        pass
 
 
-# file_cache = FileCache(Config.CACHE_DIR, serializer=Pickler())
-# file_cached = file_cache.cached
-# in_mem_cache = InMemCache(serializer=NoOpSerializer())
-# in_mem_cached = in_mem_cache.cached
+class MemoryCache(Cache):
+    class NoOpSerializer(Serializer):
+        def serialize(self, obj: Any) -> Any:
+            return obj
+
+        def deserialize(self, bts: Any) -> Any:
+            return bts
+
+    def __init__(self):
+        super().__init__(self.NoOpSerializer())
+        self._cache = {}
+
+    async def _write(self, key: str, value: Any, ttl: timedelta):
+        self._cache[key] = (time_now(with_ms=True) + ttl, value)
+
+    async def _read(self, key: str) -> Optional[Any]:
+        try:
+            expiry_time, bts = self._cache[key]
+        except KeyError:
+            return None
+        if expiry_time < time_now(with_ms=True):
+            del self._cache[key]
+            return None
+        return bts
+
+    async def _delete(self, key: str):
+        del self._cache[key]
+
+
+mem_cache = MemoryCache()
+mem_cached = mem_cache.cached
