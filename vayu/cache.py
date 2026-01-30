@@ -1,4 +1,5 @@
 import asyncio
+import secrets
 from abc import ABC, abstractmethod
 from datetime import timedelta
 from functools import wraps
@@ -7,6 +8,8 @@ from pathlib import Path
 from time import time
 from typing import Callable, Any, Union, Dict, Tuple, Optional
 import pickle
+from weakref import WeakValueDictionary
+
 from aiofiles import os as async_os
 from aiofiles import open as async_open
 
@@ -75,13 +78,18 @@ class Jsoner(Serializer):
             return json.loads(bts.decode())
 
 
+class CacheMissError(Exception):
+    pass
+
+
 class Cache(ABC):
     def __init__(self, serializer: Serializer):
         self._serializer = serializer
+        self._locks = dict()
 
     def cached(
             self,
-            ttl: Union[timedelta, float] = None,
+            ttl: Union[timedelta, float],
             prefix: str = None,
             key: Union[str, Callable] = None,
             serializer: Serializer = None,
@@ -102,6 +110,9 @@ class Cache(ABC):
 
         """
         serializer = serializer or self._serializer
+        if ttl is None:
+            raise ValueError("ttl must be specified for cached decorator")
+
         if ttl is not None:
             if not isinstance(ttl, timedelta):
                 ttl = timedelta(seconds=ttl)
@@ -122,9 +133,19 @@ class Cache(ABC):
                 if 0.001 < t_del and log:
                     L.warn(f"Key construction for cached fn `{f_name}` took too long: {t_del:.6f}s")
 
-                got = await self._read(k)
-                if got is not None:
+                try:
+                    got = await self._read(k)
                     return serializer.deserialize(got)
+                except CacheMissError:
+                    pass
+
+                async with self._locks.setdefault(k, asyncio.Lock()):
+                    try:
+                        got = await self._read(k)
+                        return serializer.deserialize(got)
+                    except CacheMissError:
+                        pass
+
                 t = time()
                 result = await func(*args, **kwargs)
                 t_del = time() - t
@@ -146,7 +167,7 @@ class Cache(ABC):
 
     async def read(self, key: str) -> Any:
         got = await self._read(key)
-        return None if got is None else self._serializer.deserialize(got)
+        return self._serializer.deserialize(got)
 
     async def write(self, key: str, value: Any, ttl: timedelta):
         return await self._write(key, self._serializer.serialize(value), ttl)
@@ -188,7 +209,9 @@ class Cache(ABC):
         if callable(key):
             parts.append(key(*args, **kwargs))
         else:
-            arg_key = ",".join([str(a) for a in args] + [f"{k}={v}" for k, v in kwargs.items()])
+            # Sort kwargs to ensure deterministic key.
+            kwargs_key = [f"{k}={v}" for k, v in sorted(kwargs.items(), key=lambda x: x[0])]
+            arg_key = ",".join([str(a) for a in args] + kwargs_key)
             parts.append(sha256(arg_key.encode()).hexdigest())
         return ":".join(parts)
 
@@ -198,38 +221,52 @@ class FileCache(Cache):
         super().__init__(serializer or Pickler())
         self._path = Path(path)
         self._ttl_bytes_length = 8
+        self._path.mkdir(parents=True, exist_ok=True)
 
-    async def _write(self, key: str, value: bytes, ttl: timedelta):
+    def _filename(self, key: str) -> Path:
+        return self._path / key
+
+    async def _write(self, key: str, value: bytes, ttl: Optional[timedelta]):
         expiry_time = time_now(with_ms=True) + ttl
-        ttl_bytes = int(expiry_time.timestamp() * 1e6).to_bytes(
-            length=self._ttl_bytes_length, byteorder="big"
-        )
+        ttl_val = int(expiry_time.timestamp() * 1e6)
+        ttl_bytes = ttl_val.to_bytes(self._ttl_bytes_length, "big")
         bts = ttl_bytes + value
-        async with async_open(self._path / key, "wb") as f:
+
+        final_path = self._filename(key)
+        tmp_name = f".{final_path.name}.tmp.{secrets.token_hex(4)}"
+        tmp_path = self._path / tmp_name
+
+        async with async_open(tmp_path, "wb") as f:
             await f.write(bts)
 
-    async def _read(self, key: str) -> Optional[bytes]:
+        # Atomic replace (POSIX-atomic on same filesystem)
+        await async_os.replace(tmp_path, final_path)
+
+    async def _read(self, key: str) -> bytes:
+        filename = self._filename(key)
         try:
-            async with async_open(self._path / key, "rb") as f:
+            async with async_open(filename, "rb") as f:
                 ttl_bytes = await f.read(self._ttl_bytes_length)
-                ttl = from_timestamp(int.from_bytes(ttl_bytes, "big") / 1e6)
-                if ttl < time_now(with_ms=True):
-                    bts = None
+                if len(ttl_bytes) < self._ttl_bytes_length:
+                    # corrupt file
+                    raise CacheMissError()
+                ttl_val = int.from_bytes(ttl_bytes, "big")
+                expiry = from_timestamp(ttl_val / 1e6)  # reverse of write
+                if expiry < time_now(with_ms=True):
+                    raise CacheMissError()
                 else:
                     bts = await f.read()
-        except FileNotFoundError:
-            return None
+        except (FileNotFoundError, Exception):
+            raise CacheMissError()
 
-        if bts is None:
-            await self._delete(key)
         return bts
 
     async def _delete(self, key: str):
-        await async_os.remove(self._path / key)
-
-    # Use
-    async def async_open(path: Path, mode: str):
-        pass
+        filename = self._filename(key)
+        try:
+            await async_os.remove(filename)
+        except FileNotFoundError:
+            pass
 
 
 class MemoryCache(Cache):
@@ -249,16 +286,20 @@ class MemoryCache(Cache):
 
     async def _read(self, key: str) -> Optional[Any]:
         try:
-            expiry_time, bts = self._cache[key]
+            expiry_time, obj = self._cache[key]
         except KeyError:
-            return None
+            raise CacheMissError()
         if expiry_time < time_now(with_ms=True):
-            del self._cache[key]
-            return None
-        return bts
+            await self._delete(key)
+            raise CacheMissError()
+        return obj
 
     async def _delete(self, key: str):
-        del self._cache[key]
+        try:
+            del self._cache[key]
+        except KeyError:
+            L.info(f"Key {key} was not found in cache")
+            pass
 
 
 mem_cache = MemoryCache()

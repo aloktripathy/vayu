@@ -5,6 +5,7 @@ from uuid import uuid4
 from pathlib import Path
 
 import pytest
+import pytest_asyncio
 from aiofiles import os as async_os
 
 from time import time
@@ -16,7 +17,7 @@ async def x(n, *args, **kwargs):
     return n**2
 
 
-@pytest.fixture
+@pytest_asyncio.fixture
 async def file_cache():
     path = f"/tmp/cache-{uuid4()}"
     await async_os.mkdir(path)
@@ -58,6 +59,7 @@ async def foo(a, b, c=1, d=2):
     return 0
 
 
+@pytest.mark.asyncio
 async def test_cache_key(file_cache):
     await file_cache.cached(ttl=10, log=False)(foo)(1, 2, 3, d=4)
     key = (await async_os.listdir(file_cache._path))[0]
@@ -66,6 +68,7 @@ async def test_cache_key(file_cache):
     assert post == sha256("1,2,3,d=4".encode()).hexdigest()
 
 
+@pytest.mark.asyncio
 async def test_cache_key_with_prefix(file_cache):
     await file_cache.cached(prefix="xyz", ttl=10, log=False)(foo)(1, 2, 3, d=4)
     key = (await async_os.listdir(file_cache._path))[0]
@@ -74,12 +77,14 @@ async def test_cache_key_with_prefix(file_cache):
     assert post == sha256("1,2,3,d=4".encode()).hexdigest()
 
 
+@pytest.mark.asyncio
 async def test_cache_key_with_str_key(file_cache):
     await file_cache.cached(key="foo", ttl=10, log=False)(foo)(1, 2, 3, d=4)
     key = (await async_os.listdir(file_cache._path))[0]
     assert key == "foo"
 
 
+@pytest.mark.asyncio
 async def test_cache_key_with_func_key(file_cache):
     key_fn = lambda *args, **kwargs: "bar"
     await file_cache.cached(key=key_fn, ttl=10, log=False)(foo)(1, 2, 3, d=4)
