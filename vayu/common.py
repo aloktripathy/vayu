@@ -79,6 +79,9 @@ class Interval:
     def __add__(self, other: Comparable) -> "Interval":
         return self.__class__(start=self.start + other, end=self.end + other)
 
+    def __mul__(self, other) -> "Interval":
+        return self.__class__(start=self.start * other, end=self.end * other)
+
     def __contains__(self, item: Union[Comparable, "Interval"]):
         if isinstance(item, Interval):
             return item.start in self and item.end in self
