@@ -56,6 +56,12 @@ def test_interval_add_and_subtract():
     assert subtracted.start == 0 and subtracted.end == 4
 
 
+def test_interval_mul():
+    inter = Interval(2, 6)
+    scaled = inter * 3
+    assert scaled.start == 6 and scaled.end == 18
+
+
 def test_interval_union_and_intersection():
     i1 = Interval(1, 5)
     i2 = Interval(3, 7)
