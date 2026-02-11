@@ -1,4 +1,5 @@
 import asyncio
+from dataclasses import dataclass
 from datetime import timedelta
 from numbers import Number
 from signal import SIGTERM, SIGINT
@@ -38,9 +39,24 @@ def attach_shutdown_signals(shutdown: asyncio.Event, signals: Optional[List] = N
         loop.add_signal_handler(signal, set_signal)
 
 
-async def grab_all_urls(key_url_map: Dict[Any, str], concurrency=100, timeout=15, print_progress=True) -> Dict[Any, Any]:
+@dataclass(frozen=True)
+class RateLimit:
+    limit: int
+    period: timedelta
+
+
+async def grab_all_urls(
+        key_url_map: Dict[Any, str],
+        concurrency=100,
+        timeout=15,
+        print_progress=True,
+        headers: Optional[Dict[str, str]] = None,
+        auth: Optional[aiohttp.BasicAuth] = None,
+        rate_limit: Optional[RateLimit] = None
+) -> Dict[Any, Any]:
     results = {}
     tasks = []
+
     semaphore = asyncio.Semaphore(concurrency)
 
     async def fetch_url(session, url, key, results: Dict[Any, Any], timeout):
@@ -51,7 +67,7 @@ async def grab_all_urls(key_url_map: Dict[Any, str], concurrency=100, timeout=15
             except Exception as e:
                 results[key] = None, str(e)
 
-    async with aiohttp.ClientSession(connector=TCPConnector(ssl=False)) as session:
+    async with aiohttp.ClientSession(connector=TCPConnector(limit=concurrency), headers=headers, auth=auth) as session:
         for key, url in key_url_map.items():
             task = fetch_url(session, url, key, results, timeout)
             tasks.append(task)
