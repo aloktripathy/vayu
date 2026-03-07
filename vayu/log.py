@@ -31,10 +31,24 @@ _handler.setFormatter(formatter)
 L.addHandler(_handler)
 _asyncio_logger.addHandler(_handler)
 
+def _rss_gib():
+    try:
+        with open(f"/proc/{os.getpid()}/statm") as f:
+            return int(f.read().split()[1]) * os.sysconf("SC_PAGE_SIZE") / (1 << 30)
+    except OSError:
+        import psutil
+        return psutil.Process().memory_info().rss / (1 << 30)
+
+
+def mem(msg, *args, level=logging.INFO, **kwargs):
+    L.log(level, f"{msg} [mem: {_rss_gib():.1f} GiB]", *args, **kwargs)
+
+
 L.i = L.info
 L.d = L.debug
 L.e = L.error
 L.w = L.warning
 L.c = L.critical
+L.mem = mem
 
 __all___ = [L]
