@@ -4,8 +4,8 @@ from operator import attrgetter
 from pathlib import Path
 from typing import Optional, Hashable, Union, Tuple
 
-from vayu.common import Interval
-from vayu.time import TimeWindow, from_timestamp
+from vayu.interval import Interval
+from vayu.time_utils import TimeWindow, from_timestamp
 
 try:
     import pandas as pd
@@ -85,7 +85,7 @@ def slice_frame(
         key = df[key] if axis == 0 else df.loc[key]
         slicer = (interval.start <= key) & (key <= interval.end)
     else:
-        slicer = pd.IndexSlice[interval.start: interval.end]
+        slicer = pd.IndexSlice[interval.start : interval.end]
 
     if isinstance(df, pd.DataFrame):
         sliced = df.loc[slicer, :] if axis == 0 else df.loc[:, slicer]

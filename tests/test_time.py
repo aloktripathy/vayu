@@ -3,7 +3,7 @@ import time
 import pytest
 from zoneinfo import ZoneInfo
 
-from vayu.time import (
+from vayu.time_utils import (
     epoch_time,
     time_now,
     min_time,
@@ -17,7 +17,7 @@ from vayu.time import (
     timeit,
     to_human_readable_time,
 )
-from vayu import time as vt
+from vayu import time_utils as vt
 
 vt.TZ = ZoneInfo("Asia/Kolkata")
 

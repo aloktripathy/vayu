@@ -15,13 +15,15 @@ from aiofiles import open as async_open
 
 try:
     import orjson
+
     _use_orjson = True
 except ImportError:
     import json
+
     _use_orjson = False
 
 from vayu.log import L
-from vayu.time import time_now, from_timestamp
+from vayu.time_utils import time_now, from_timestamp
 
 
 class _MethodDecoratorAdaptor(object):
@@ -92,12 +94,12 @@ class Cache(ABC):
         self._sync_locks = dict()
 
     def cached(
-            self,
-            ttl: Union[timedelta, float],
-            prefix: str = None,
-            key: Union[str, Callable] = None,
-            serializer: Serializer = None,
-            log: bool = True,
+        self,
+        ttl: Union[timedelta, float],
+        prefix: str = None,
+        key: Union[str, Callable] = None,
+        serializer: Serializer = None,
+        log: bool = True,
     ):
         """Used as decorator to cache function calls.
 
@@ -244,11 +246,11 @@ class Cache(ABC):
 
     @staticmethod
     def _key(
-            fn: Callable,
-            prefix: str = None,
-            key: Union[str, Callable] = None,
-            args: Tuple = None,
-            kwargs: Dict = None,
+        fn: Callable,
+        prefix: str = None,
+        key: Union[str, Callable] = None,
+        args: Tuple = None,
+        kwargs: Dict = None,
     ) -> str:
         is_method = hasattr(fn, "__self__")
 

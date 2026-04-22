@@ -46,13 +46,13 @@ class RateLimit:
 
 
 async def grab_all_urls(
-        key_url_map: Dict[Any, str],
-        concurrency=100,
-        timeout=15,
-        print_progress=True,
-        headers: Optional[Dict[str, str]] = None,
-        auth: Optional[aiohttp.BasicAuth] = None,
-        rate_limit: Optional[RateLimit] = None
+    key_url_map: Dict[Any, str],
+    concurrency=100,
+    timeout=15,
+    print_progress=True,
+    headers: Optional[Dict[str, str]] = None,
+    auth: Optional[aiohttp.BasicAuth] = None,
+    rate_limit: Optional[RateLimit] = None,
 ) -> Dict[Any, Any]:
     results = {}
     tasks = []
@@ -67,7 +67,9 @@ async def grab_all_urls(
             except Exception as e:
                 results[key] = None, str(e)
 
-    async with aiohttp.ClientSession(connector=TCPConnector(limit=concurrency), headers=headers, auth=auth) as session:
+    async with aiohttp.ClientSession(
+        connector=TCPConnector(limit=concurrency), headers=headers, auth=auth
+    ) as session:
         for key, url in key_url_map.items():
             task = fetch_url(session, url, key, results, timeout)
             tasks.append(task)
@@ -75,6 +77,6 @@ async def grab_all_urls(
         for i, task in enumerate(asyncio.as_completed(tasks)):
             await task
             if print_progress:
-                print(f'Progress: {i+1}/{len(tasks)}', end="\r")
+                print(f"Progress: {i+1}/{len(tasks)}", end="\r")
 
     return results

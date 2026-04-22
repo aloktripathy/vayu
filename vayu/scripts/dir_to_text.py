@@ -28,19 +28,25 @@ def concatenate_files(repo_path, output_file, extensions, repo_title):
 
 def parse_github_url(git_url):
     """Extract username and repository name from a GitHub URL."""
-    parts = git_url.split('/')
-    repo_name = parts[-1].split('.')[0] if parts[-1].endswith('.git') else parts[-1]
-    github_username = parts[-2].split(':')[-1]
+    parts = git_url.split("/")
+    repo_name = parts[-1].split(".")[0] if parts[-1].endswith(".git") else parts[-1]
+    github_username = parts[-2].split(":")[-1]
     return github_username, repo_name
 
 
 def main():
-    parser = argparse.ArgumentParser(description='Clone a GitHub repo and concatenate files into a single file.')
-    parser.add_argument('--git_url', help='GitHub repository URL', default=None)
-    parser.add_argument('--dir', help='Directory path to process', default=None)
-    parser.add_argument('--extensions', nargs='+', default=['.py'], 
-                        help='List of file extensions to include (default: .py)')
-    parser.add_argument('--output_dir', help='Output directory', default=None)
+    parser = argparse.ArgumentParser(
+        description="Clone a GitHub repo and concatenate files into a single file."
+    )
+    parser.add_argument("--git_url", help="GitHub repository URL", default=None)
+    parser.add_argument("--dir", help="Directory path to process", default=None)
+    parser.add_argument(
+        "--extensions",
+        nargs="+",
+        default=[".py"],
+        help="List of file extensions to include (default: .py)",
+    )
+    parser.add_argument("--output_dir", help="Output directory", default=None)
 
     args = parser.parse_args()
 
@@ -49,14 +55,14 @@ def main():
         return
 
     # Process extensions to ensure they start with a dot
-    extensions = [ext if ext.startswith('.') else f'.{ext}' for ext in args.extensions]
+    extensions = [ext if ext.startswith(".") else f".{ext}" for ext in args.extensions]
     output_dir = args.output_dir if args.output_dir else os.getcwd()
-    
+
     if args.git_url:
         github_username, repo_name = parse_github_url(args.git_url)
         repo_title = f"{github_username}/{repo_name}"
         output_filename = f"{github_username}__{repo_name}.txt"
-        
+
         with tempfile.TemporaryDirectory(dir="/tmp") as directory:
             clone_repo(args.git_url, directory)
             output_path = os.path.join(output_dir, output_filename)
