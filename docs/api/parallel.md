@@ -1,0 +1,3 @@
+# `vayu.parallel`
+
+::: vayu.parallel

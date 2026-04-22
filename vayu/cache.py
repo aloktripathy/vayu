@@ -108,9 +108,9 @@ class Cache(ABC):
             prefix: If set, gets prepended to the rest of the cache key, otherwise uses function,
                         class, and module name to create prefix.
             key:
-               - None: Use SHA256 digest of *args & **kwargs to construct cache key
-               - str: Use the specified string and ignore function arguments
-               - Callable: Calls it with *args * **kwargs which returns a str key.
+                - None: Use SHA256 digest of *args & **kwargs to construct cache key
+                - str: Use the specified string and ignore function arguments
+                - Callable: Calls it with *args * **kwargs which returns a str key.
             serializer: If not specified, default pickler serializer is used
             log: If True, logs reports such as cache hit, miss etc.
 

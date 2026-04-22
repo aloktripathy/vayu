@@ -1,0 +1,3 @@
+# `vayu.common`
+
+::: vayu.common

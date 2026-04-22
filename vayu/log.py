@@ -10,7 +10,7 @@ import datetime
 import logging
 import os
 import sys
-from typing import Optional
+from typing import IO, Optional
 from zoneinfo import ZoneInfo
 
 
@@ -43,7 +43,7 @@ L.mem = mem
 def configure(
     level: Optional[str] = None,
     tz: Optional[str] = None,
-    stream=sys.stdout,
+    stream: IO = sys.stdout,
     fmt: str = "[%(asctime)s] %(levelname)s> %(message)s",
 ) -> None:
     """Configure the vayu logger with a stdout handler and timezone-aware timestamps.

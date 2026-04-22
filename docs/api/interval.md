@@ -1,0 +1,3 @@
+# `vayu.interval`
+
+::: vayu.interval
