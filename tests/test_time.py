@@ -38,9 +38,8 @@ def test_time_now():
     assert now_without_ms.microsecond == 0
     # With milliseconds, microsecond may be nonzero.
     assert now_with_ms.microsecond >= 0
-    assert round(now_with_ms.timestamp(), 3) == round(
-        dt.datetime.fromtimestamp(t, tz=dt.timezone.utc).timestamp(), 3
-    )
+    # Allow for the microseconds elapsed between time.time() and time_now().
+    assert abs(now_with_ms.timestamp() - t) < 0.1
     assert now_with_ms.tzinfo == vt.TZ
     assert time_now(local=False).tzinfo == dt.UTC
 
