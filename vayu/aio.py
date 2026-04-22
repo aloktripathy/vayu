@@ -10,6 +10,17 @@ from aiohttp import TCPConnector
 
 
 async def get_first_and_cancel_rest(*tasks: Union[asyncio.Task, Coroutine]) -> asyncio.Task:
+    """Await the first task to complete and cancel the rest.
+
+    Useful for "whoever answers first wins" patterns (e.g. racing a sleep
+    against a shutdown event, or racing multiple identical HTTP calls).
+
+    Args:
+        *tasks: Tasks or coroutines to race.
+
+    Returns:
+        The completed task. Call ``.result()`` on it to get the value.
+    """
     done, pending = await asyncio.wait(tasks, return_when=asyncio.FIRST_COMPLETED)
     for task in pending:
         task.cancel()
@@ -18,7 +29,15 @@ async def get_first_and_cancel_rest(*tasks: Union[asyncio.Task, Coroutine]) -> a
 
 
 async def sleep_until_signal(duration: Union[timedelta, Number], signal: asyncio.Event) -> bool:
-    """Sleep until duration unless signal fires. Returns True if signal fired first."""
+    """Sleep for ``duration`` or until ``signal`` fires, whichever is first.
+
+    Args:
+        duration: A ``timedelta`` or a number of seconds.
+        signal: An event that, when set, wakes the sleeper early.
+
+    Returns:
+        ``True`` if the signal fired before the sleep elapsed, ``False`` otherwise.
+    """
     if isinstance(duration, (int, float)):
         duration = timedelta(seconds=duration)
 
@@ -29,6 +48,15 @@ async def sleep_until_signal(duration: Union[timedelta, Number], signal: asyncio
 
 
 def attach_shutdown_signals(shutdown: asyncio.Event, signals: Optional[List] = None):
+    """Wire OS signals to an ``asyncio.Event`` so cooperating tasks can shut down cleanly.
+
+    Defaults to ``SIGINT`` and ``SIGTERM``. Must be called from within a running
+    event loop.
+
+    Args:
+        shutdown: The event to set when any of the signals is received.
+        signals: Signals to attach. Defaults to ``[SIGINT, SIGTERM]``.
+    """
     signals = signals or [SIGINT, SIGTERM]
     loop = asyncio.get_running_loop()
 
@@ -41,19 +69,46 @@ def attach_shutdown_signals(shutdown: asyncio.Event, signals: Optional[List] = N
 
 @dataclass(frozen=True)
 class RateLimit:
+    """A cap of ``limit`` requests per ``period``.
+
+    Attributes:
+        limit: Maximum number of requests allowed in each period.
+        period: The rolling window, as a ``timedelta``.
+    """
+
     limit: int
     period: timedelta
 
 
 async def grab_all_urls(
     key_url_map: Dict[Any, str],
-    concurrency=100,
-    timeout=15,
-    print_progress=True,
+    concurrency: int = 100,
+    timeout: int = 15,
+    print_progress: bool = True,
     headers: Optional[Dict[str, str]] = None,
     auth: Optional[aiohttp.BasicAuth] = None,
     rate_limit: Optional[RateLimit] = None,
 ) -> Dict[Any, Any]:
+    """Fetch many URLs concurrently and return the responses keyed the same way.
+
+    Errors are captured, not raised: failed keys land in the result dict as
+    ``(None, "<exception repr>")`` so the caller can inspect or retry them.
+
+    Args:
+        key_url_map: Mapping from caller-chosen key to URL.
+        concurrency: Upper bound on in-flight requests (also the ``aiohttp``
+            ``TCPConnector`` limit).
+        timeout: Per-request timeout in seconds.
+        print_progress: If True, prints ``Progress: i/N`` in-place via ``\\r``.
+        headers: Optional headers forwarded to every request.
+        auth: Optional ``aiohttp.BasicAuth`` forwarded to every request.
+        rate_limit: Reserved for future use.
+
+    Returns:
+        A dict keyed the same as ``key_url_map``. Each value is
+        ``(status_code, body_bytes)`` on success or ``(None, error_str)``
+        on failure.
+    """
     results = {}
     tasks = []
 

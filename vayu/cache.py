@@ -52,6 +52,8 @@ def auto_adapt_to_methods(decorator):
 
 
 class Serializer(ABC):
+    """Strategy for converting cached values to/from bytes."""
+
     @abstractmethod
     def serialize(self, obj: Any) -> bytes:
         pass
@@ -62,6 +64,12 @@ class Serializer(ABC):
 
 
 class Pickler(Serializer):
+    """Serializer that uses ``pickle`` with the highest protocol.
+
+    Supports arbitrary Python objects but is not safe to read from untrusted
+    sources.
+    """
+
     def serialize(self, obj: Any) -> bytes:
         return pickle.dumps(obj, protocol=pickle.HIGHEST_PROTOCOL)
 
@@ -70,6 +78,12 @@ class Pickler(Serializer):
 
 
 class Jsoner(Serializer):
+    """Serializer that uses JSON.
+
+    Uses ``orjson`` when installed (faster), otherwise falls back to the
+    standard-library ``json``. Only handles JSON-serializable values.
+    """
+
     def serialize(self, obj: Any) -> bytes:
         if _use_orjson:
             return orjson.dumps(obj)
@@ -84,10 +98,19 @@ class Jsoner(Serializer):
 
 
 class CacheMissError(Exception):
+    """Raised on cache miss or when a cached entry has expired."""
+
     pass
 
 
 class Cache(ABC):
+    """Abstract TTL cache with sync and async ``@cached`` decorators.
+
+    Subclasses implement the backend (``_read`` / ``_write`` / ``_delete``, each
+    in sync and async form). Concrete implementations include ``FileCache`` and
+    ``MemoryCache``.
+    """
+
     def __init__(self, serializer: Serializer):
         self._serializer = serializer
         self._locks = dict()
@@ -277,6 +300,17 @@ class Cache(ABC):
 
 
 class FileCache(Cache):
+    """Persistent cache backed by files under a directory.
+
+    One file per key. Writes are atomic (write to a temp file in the same
+    directory, then ``replace``). Note: cache keys become filenames, so custom
+    ``key=`` callables must return filesystem-legal strings (avoid ``/``, etc.).
+
+    Args:
+        path: Directory to store cache files. Created if it doesn't exist.
+        serializer: How to encode values. Defaults to ``Pickler``.
+    """
+
     def __init__(self, path: str, serializer: Serializer = None):
         super().__init__(serializer or Pickler())
         self._path = Path(path)
@@ -359,6 +393,14 @@ class FileCache(Cache):
 
 
 class MemoryCache(Cache):
+    """In-process cache backed by a plain dict.
+
+    Uses a no-op serializer — values are stored by reference, not copied.
+    Volatile: everything is lost when the process exits. The module-level
+    ``mem_cache`` is an instance of this class, and ``mem_cached`` is a
+    shortcut to ``mem_cache.cached``.
+    """
+
     class NoOpSerializer(Serializer):
         def serialize(self, obj: Any) -> Any:
             return obj

@@ -85,6 +85,7 @@ nav:
       - Intervals: guides/interval.md
       - Logging: guides/logging.md
       - Pandas helpers: guides/pandas.md
+  - Changelog: changelog.md
   - API reference:
       - vayu (top level): api/vayu.md
       - cache: api/cache.md

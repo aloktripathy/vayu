@@ -12,13 +12,25 @@ from vayu.interval import Interval
 
 
 TZ = ZoneInfo(os.getenv("TZ")) if os.getenv("TZ") else dt.datetime.now().astimezone().tzinfo
+"""Default timezone used by module-level helpers.
+
+Resolved once at import time from the ``TZ`` environment variable if set,
+otherwise from the system's local timezone.
+"""
 
 
 def epoch_time() -> dt.datetime:
+    """Return the Unix epoch (1970-01-01 00:00:00) as a tz-aware datetime."""
     return from_timestamp(0)
 
 
-def time_now(with_ms=False, local=True) -> dt.datetime:
+def time_now(with_ms: bool = False, local: bool = True) -> dt.datetime:
+    """Return the current time as a tz-aware datetime.
+
+    Args:
+        with_ms: Keep microseconds. Default is to truncate to whole seconds.
+        local: If True, use the module ``TZ``. If False, return UTC.
+    """
     t = dt.datetime.now(tz=TZ if local else datetime.UTC)
     if not with_ms:
         t = t.replace(microsecond=0)
@@ -27,14 +39,17 @@ def time_now(with_ms=False, local=True) -> dt.datetime:
 
 
 def min_time(date: dt.date, tz=None) -> dt.datetime:
+    """Return the earliest datetime on the given date (``00:00:00``). UTC by default."""
     return dt.datetime.combine(date, dt.time.min, tzinfo=tz or dt.UTC)
 
 
 def max_time(date: dt.date, tz=None) -> dt.datetime:
+    """Return the latest datetime on the given date (``23:59:59.999999``). UTC by default."""
     return dt.datetime.combine(date, dt.time.max, tzinfo=tz or dt.UTC)
 
 
 def ts_ms(t: datetime.datetime) -> int:
+    """Return a Unix timestamp in milliseconds."""
     return int(t.timestamp() * 1000)
 
 
@@ -47,6 +62,7 @@ def utc_datetime(
     second: int = 0,
     microsecond: int = 0,
 ) -> dt.datetime:
+    """Construct a UTC datetime. Convenience wrapper over ``datetime(..., tzinfo=UTC)``."""
     return dt.datetime(
         year=year,
         month=month,
@@ -69,6 +85,7 @@ def local_datetime(
     microsecond: int = 0,
     tz=TZ,
 ) -> datetime.datetime:
+    """Construct a datetime in the module ``TZ`` (or the given ``tz``)."""
     t = datetime.datetime(
         year=year,
         month=month,
@@ -82,6 +99,12 @@ def local_datetime(
 
 
 def from_timestamp(ts: float, tz=TZ) -> dt.datetime:
+    """Convert a Unix timestamp to a tz-aware datetime.
+
+    Timestamps greater than ``1e12`` are treated as milliseconds (divided by 1000);
+    smaller values are treated as seconds. This lets you pass either unit without
+    worrying about the difference.
+    """
     if ts > 1e12:
         # ts is in ms.
         ts = ts / 1000
@@ -89,24 +112,40 @@ def from_timestamp(ts: float, tz=TZ) -> dt.datetime:
 
 
 def from_z_string(t: str) -> dt.datetime:
+    """Parse an ISO-8601 string with a trailing ``Z`` (Zulu / UTC) suffix."""
     return dt.datetime.fromisoformat(t.upper().replace("Z", "+00:00"))
 
 
 @dataclass
 class TimeWindow(Interval):
+    """An ``Interval`` over datetimes/dates, with convenience constructors.
+
+    Inherits the full interval algebra (``intersects``, ``intersection``,
+    ``union``, ``&`` / ``|``, containment, shifting). Both endpoints must be the
+    same type: both ``date`` or both ``datetime``. For tz-aware datetimes, both
+    must have ``tzinfo`` or both must be naive.
+
+    Attributes:
+        start: Lower bound. Defaults to the Unix epoch when left unset.
+        end: Upper bound. Defaults to ``time_now()`` when left unset.
+    """
+
     start: Union[dt.datetime, dt.date, None] = None
     end: Union[dt.datetime, dt.date, None] = None
 
     @property
     def duration(self) -> dt.timedelta:
+        """``end - start`` as a ``timedelta``."""
         return self.end - self.start
 
     @property
     def start_ms(self) -> int:
+        """``start`` as a Unix timestamp in milliseconds."""
         return int(self.start.timestamp() * 1000)
 
     @property
     def end_ms(self) -> int:
+        """``end`` as a Unix timestamp in milliseconds."""
         return int(self.end.timestamp() * 1000)
 
     @staticmethod
@@ -122,6 +161,11 @@ class TimeWindow(Interval):
         hours=0,
         weeks=0,
     ) -> "TimeWindow":
+        """Return the window ``[t, t + duration]`` (looking forward from ``t``).
+
+        Pass either ``duration`` directly or individual ``timedelta`` kwargs
+        (``hours=...``, ``minutes=...``, etc.). ``t`` defaults to ``time_now()``.
+        """
         if not duration:
             duration = dt.timedelta(
                 days=days,
@@ -150,6 +194,11 @@ class TimeWindow(Interval):
         hours=0,
         weeks=0,
     ) -> "TimeWindow":
+        """Return the window ``[t - duration, t]`` (looking back from ``t``).
+
+        Pass either ``duration`` directly or individual ``timedelta`` kwargs.
+        ``t`` defaults to ``time_now()``.
+        """
         if not duration:
             duration = dt.timedelta(
                 days=days,
@@ -179,6 +228,11 @@ class TimeWindow(Interval):
         hours=0,
         weeks=0,
     ):
+        """Return ``[t - duration, t + duration]`` (symmetric window around ``t``).
+
+        Pass either ``duration`` directly or individual ``timedelta`` kwargs.
+        ``t`` defaults to ``time_now()``.
+        """
         if not duration:
             duration = dt.timedelta(
                 days=days,
@@ -197,12 +251,20 @@ class TimeWindow(Interval):
 
     @staticmethod
     def from_date(year: int, month: int, day: int, tz=None) -> "TimeWindow":
+        """Return the window spanning a full calendar day (midnight → end of day).
+
+        ``tz`` defaults to UTC.
+        """
         tz = tz or ZoneInfo("UTC")
         date = dt.date(year, month, day)
         return TimeWindow(start=min_time(date, tz=tz), end=max_time(date, tz=tz))
 
     @staticmethod
     def from_timestamp(start_ts: [int, float], end_ts: [int, float], tz=None) -> "TimeWindow":
+        """Return the window built from two Unix timestamps.
+
+        Each timestamp may be seconds or milliseconds (see ``from_timestamp``).
+        """
         start = from_timestamp(start_ts, tz=tz)
         end = from_timestamp(end_ts, tz=tz)
         return TimeWindow(start, end)
@@ -241,6 +303,12 @@ class TimeWindow(Interval):
 
 
 def timeit(f):
+    """Decorator that prints how long the wrapped function took.
+
+    Useful for quick scripts. For library-level instrumentation, wire your own
+    logging around the call instead — this helper uses ``print``.
+    """
+
     @wraps(f)
     def timed(*args, **kw):
 
@@ -255,6 +323,11 @@ def timeit(f):
 
 
 def to_human_readable_time(t: Union[dt.timedelta, float]):
+    """Format a duration as a compact human string (e.g. ``1h2m3s``).
+
+    Accepts a ``timedelta`` or a number of seconds. Returns ``"0s"`` for zero
+    and ``"invalid-time"`` for negative values.
+    """
     if isinstance(t, dt.timedelta):
         t = int(t.total_seconds())
     if t < 0:

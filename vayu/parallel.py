@@ -11,6 +11,13 @@ from vayu.log import L
 
 
 class SafeCounter(ABC):
+    """Concurrency-safe keyed counter.
+
+    Two implementations are chosen by ``make(executor_cls)``:
+    ``ThreadSafeCounter`` (lock-guarded dict) for threads and
+    ``ProcessSafeCounter`` (``multiprocessing.Manager`` dict) for processes.
+    """
+
     @abstractmethod
     def increment(self, key):
         pass
@@ -25,6 +32,12 @@ class SafeCounter(ABC):
 
     @staticmethod
     def make(executor_cls: type) -> "SafeCounter":
+        """Return a counter matched to the given executor class.
+
+        Raises:
+            ValueError: If ``executor_cls`` isn't ``ThreadPoolExecutor`` or
+                ``ProcessPoolExecutor``.
+        """
         if executor_cls == ThreadPoolExecutor:
             return ThreadSafeCounter()
         elif executor_cls == ProcessPoolExecutor:
@@ -70,6 +83,13 @@ class ProcessSafeCounter(SafeCounter):
 
 
 class SafeDict(ABC):
+    """Concurrency-safe keyed dict.
+
+    Two implementations are chosen by ``make(executor_cls)``:
+    ``ThreadSafeDict`` (lock-guarded dict) for threads and ``ProcessSafeDict``
+    (``multiprocessing.Manager`` dict) for processes.
+    """
+
     @abstractmethod
     def set(self, key, value):
         pass
@@ -88,6 +108,12 @@ class SafeDict(ABC):
 
     @staticmethod
     def make(executor_cls: type) -> "SafeDict":
+        """Return a dict matched to the given executor class.
+
+        Raises:
+            ValueError: If ``executor_cls`` isn't ``ThreadPoolExecutor`` or
+                ``ProcessPoolExecutor``.
+        """
         if executor_cls == ThreadPoolExecutor:
             return ThreadSafeDict()
         elif executor_cls == ProcessPoolExecutor:
@@ -137,7 +163,16 @@ class ProcessSafeDict(SafeDict):
 
 
 class ParallelRunner:
-    """Simplified wrapper over ThreadPoolExecutor / ProcessPoolExecutor."""
+    """Simplified wrapper over ``ThreadPoolExecutor`` / ``ProcessPoolExecutor``.
+
+    Adds keyed task submission, a background progress line, and captured
+    exceptions (failed tasks store the exception as their result rather than
+    raising through ``run()``).
+
+    A single ``ParallelRunner`` instance runs once: you call ``add()`` any
+    number of times, then exactly one ``run()``. Calling ``add()`` after
+    ``run()``, or ``run()`` twice, raises ``RuntimeError``.
+    """
 
     class State(Enum):
         INIT = 1
@@ -150,10 +185,25 @@ class ParallelRunner:
         executor_cls: type = None,
         initializer: Callable = None,
         init_args: tuple = None,
-        return_when=ALL_COMPLETED,
-        print_progress_every=5,
-        report_exceptions=True,
+        return_when: str = ALL_COMPLETED,
+        print_progress_every: float = 5,
+        report_exceptions: bool = True,
     ):
+        """Construct a runner.
+
+        Args:
+            n_workers: Worker count. Defaults to the executor's default.
+            executor_cls: Either ``ThreadPoolExecutor`` or
+                ``ProcessPoolExecutor``. Required; passing anything else raises.
+            initializer: Optional worker initializer (e.g. for loading
+                process-local state).
+            init_args: Positional args forwarded to ``initializer``.
+            return_when: Forwarded to ``concurrent.futures.wait``. Defaults to
+                ``ALL_COMPLETED``.
+            print_progress_every: Progress-line refresh interval, seconds.
+            report_exceptions: If True, log failures via the ``vayu`` logger
+                in addition to capturing them in the result dict.
+        """
         if executor_cls not in (ThreadPoolExecutor, ProcessPoolExecutor):
             raise ValueError(f"Invalid executor type {executor_cls}")
 
@@ -172,12 +222,19 @@ class ParallelRunner:
         self._report_exceptions = report_exceptions
 
     def add(self, key: Hashable, func: Callable, *args, **kwargs):
+        """Queue a task to be run by ``run()``. Keys must be unique; later adds overwrite."""
         if self._state != ParallelRunner.State.INIT:
             raise RuntimeError("Cannot add tasks after calling run()")
         self._tasks[key] = (func, args, kwargs)
         self._n_tasks += 1
 
     def run(self) -> Dict[Hashable, object]:
+        """Execute all queued tasks and return a dict of ``{key: result_or_exception}``.
+
+        Exceptions from individual tasks are captured (not raised). If the
+        calling thread gets a ``KeyboardInterrupt``, the runner cancels pending
+        futures and re-raises.
+        """
         if self._state != ParallelRunner.State.INIT:
             raise RuntimeError("Cannot call run() more than once")
         self._state = ParallelRunner.State.RUNNING
@@ -224,6 +281,7 @@ class ParallelRunner:
             )
 
     def shutdown(self, wait=True, *, cancel_futures=True):
+        """Stop the underlying executor. Passes through to ``Executor.shutdown``."""
         self._executor.shutdown(wait=wait, cancel_futures=cancel_futures)
 
     @staticmethod

@@ -2,6 +2,8 @@
 
 Async-first Python utility library for caching, time operations, parallel execution, and more.
 
+**Docs:** [vayu.aloktripathy.com](https://vayu.aloktripathy.com)
+
 ```bash
 pip install vayulib             # base: cache, time, retry, aio, log, parallel
 pip install 'vayulib[data]'     # adds pandas / numpy / plotly helpers
