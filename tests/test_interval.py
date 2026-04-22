@@ -61,11 +61,20 @@ def test_interval_union_gap_raises():
     assert union_gap.start == 1 and union_gap.end == 7
 
 
+def test_interval_intersection_touching_endpoints():
+    # [1, 3] and [3, 5] meet at a single point; intersection should be Interval(3, 3).
+    i1 = Interval(1, 3)
+    i2 = Interval(3, 5)
+    inter = i1 & i2
+    assert inter.start == 3 and inter.end == 3
+    assert inter.range == 0
+
+
 def test_interval_intersection_non_overlapping():
     i1 = Interval(1, 3)
     i2 = Interval(5, 7)
-    # Intersection of non-overlapping intervals produces an invalid interval,
-    # which should raise an assertion error during __post_init__.
+    # Non-overlapping intervals have no intersection,
+    # so Interval.intersection raises ValueError before constructing a result.
     with pytest.raises(ValueError):
         _ = i1 & i2
 

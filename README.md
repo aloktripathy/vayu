@@ -7,7 +7,7 @@ pip install vayulib             # base: cache, time, retry, aio, log, parallel
 pip install 'vayulib[data]'     # adds pandas / numpy / plotly helpers
 ```
 
-Core names are importable from the top level: `from vayu import cached, retry, TimeWindow, L, Interval, FileCache`.
+Core names are importable from the top level: `from vayu import mem_cached, retry, TimeWindow, L, Interval, FileCache`.
 
 ## What's inside
 

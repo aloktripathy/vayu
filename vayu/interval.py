@@ -44,7 +44,9 @@ class Interval:
         return self.end - self.start
 
     def _validate(self):
-        assert self.start < self.end, "start value should be less than equal to end"
+        # Allow start == end so that touching-endpoint intersections (e.g. [1,3] & [3,5])
+        # produce a valid single-point interval instead of crashing.
+        assert self.start <= self.end, "start value should be less than or equal to end"
 
     def __post_init__(self):
         self._validate()

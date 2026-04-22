@@ -69,8 +69,13 @@ def configure(
                 .isoformat(sep="T")
             )
 
+    for existing in list(L.handlers):
+        if not isinstance(existing, logging.NullHandler):
+            L.removeHandler(existing)
+
     handler = logging.StreamHandler(stream)
     handler.setFormatter(_TzFormatter(fmt))
     L.addHandler(handler)
     L.setLevel(level)
+    L.propagate = False
     logging.getLogger("asyncio").setLevel(logging.WARNING)
