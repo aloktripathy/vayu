@@ -59,7 +59,7 @@ def slice_frame(
     df: "pd.DataFrame",
     level: Optional[int] = None,
     key: Optional[Hashable] = None,
-    axis=0,
+    axis: int = 0,
     exclude: bool = False,
 ) -> "pd.DataFrame":
     """Slice a dataframe using this interval.
@@ -140,8 +140,8 @@ def split_frame(
     Args:
         obj: The object to split
         n: The index to split at. If float, it is treated as a fraction of the length of the object.
-           If int, it is treated as an index.
-           If datetime, it is treated as a timestamp.
+            If int, it is treated as an index.
+            If datetime, it is treated as a timestamp.
 
     Returns:
         A tuple of two objects, the first part and the second part.
