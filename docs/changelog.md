@@ -10,6 +10,15 @@ bump in `pyproject.toml` lands on `main`.
 
 ## Highlights by version
 
+### 0.6.1
+
+- Docstring sweep across `aio`, `interval`, `time_utils`, `cache`, `parallel`
+  — API reference pages on the docs site are now substantially fuller.
+- `publish.yml` now auto-creates a GitHub Release (with generated notes and
+  the built wheel/sdist attached) when it tags a new version.
+- Docs site lives at [vayu.aloktripathy.com](https://vayu.aloktripathy.com).
+- De-flaked a timing assertion in `tests/test_time.py`.
+
 ### 0.6.0 — public API reorganization
 
 - Top-level `from vayu import ...` now re-exports the most common names
