@@ -17,8 +17,8 @@ from vayu.pandas_utils import (
     select_series,
     _selector,
 )
-from vayu.common import Interval
-from vayu.time import TimeWindow, from_timestamp
+from vayu.interval import Interval
+from vayu.time_utils import TimeWindow, from_timestamp
 
 
 # ---------------------------
@@ -184,10 +184,12 @@ def test_split_frame_datetime():
 # select_frame tests
 # ---------------------------
 def test_select_frame_simple():
-    df = pd.DataFrame({
-        "A": [1, 2, 3, 4, 5],
-        "B": ["a", "b", "a", "b", "a"],
-    })
+    df = pd.DataFrame(
+        {
+            "A": [1, 2, 3, 4, 5],
+            "B": ["a", "b", "a", "b", "a"],
+        }
+    )
     # Filter rows where A equals 3.
     result = select_frame(df, A=3)
     expected = df[df["A"] == 3]
@@ -241,18 +243,21 @@ def test_select_series_with_interval():
 # ---------------------------
 # _selector tests
 # ---------------------------
-@pytest.mark.parametrize("op, condition, func", [
-    ("eq", 3, lambda s: s == 3),
-    ("ne", 3, lambda s: s != 3),
-    ("gt", 2, lambda s: s > 2),
-    ("gte", 2, lambda s: s >= 2),
-    ("lt", 3, lambda s: s < 3),
-    ("lte", 3, lambda s: s <= 3),
-    ("in", [2, 3], lambda s: s.isin([2, 3])),
-    ("isin", [2, 3], lambda s: s.isin([2, 3])),
-    ("nin", [2, 3], lambda s: ~s.isin([2, 3])),
-    ("notin", [2, 3], lambda s: ~s.isin([2, 3])),
-])
+@pytest.mark.parametrize(
+    "op, condition, func",
+    [
+        ("eq", 3, lambda s: s == 3),
+        ("ne", 3, lambda s: s != 3),
+        ("gt", 2, lambda s: s > 2),
+        ("gte", 2, lambda s: s >= 2),
+        ("lt", 3, lambda s: s < 3),
+        ("lte", 3, lambda s: s <= 3),
+        ("in", [2, 3], lambda s: s.isin([2, 3])),
+        ("isin", [2, 3], lambda s: s.isin([2, 3])),
+        ("nin", [2, 3], lambda s: ~s.isin([2, 3])),
+        ("notin", [2, 3], lambda s: ~s.isin([2, 3])),
+    ],
+)
 def test_selector_ops(op, condition, func):
     s = pd.Series([1, 2, 3, 4])
     mask = _selector(s, op, condition)

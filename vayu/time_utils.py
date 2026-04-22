@@ -1,4 +1,5 @@
 import datetime
+import os
 import time
 
 from dataclasses import dataclass
@@ -7,7 +8,10 @@ from typing import Union
 from functools import wraps
 from zoneinfo import ZoneInfo
 
-from vayu.common import Interval, TZ
+from vayu.interval import Interval
+
+
+TZ = ZoneInfo(os.getenv("TZ")) if os.getenv("TZ") else dt.datetime.now().astimezone().tzinfo
 
 
 def epoch_time() -> dt.datetime:

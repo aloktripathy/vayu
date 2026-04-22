@@ -1,35 +1,22 @@
+"""Library logger.
+
+Vayu uses a named `"vayu"` logger (`L`) with a `NullHandler` attached so that
+importing the library has no effect on the root logger or global logging config.
+Applications are expected to configure handlers/levels themselves. For parity
+with the previous stdout-with-timezone behavior, call `configure()` at startup.
+"""
+
+import datetime
 import logging
 import os
 import sys
-import datetime
-from pytz import timezone
-
-LOGGING_TZ = timezone(os.getenv("TZ", "UTC"))
+from typing import Optional
+from zoneinfo import ZoneInfo
 
 
-def _format_time(self, record, _=None):
-    return (
-        datetime.datetime.fromtimestamp(record.created, datetime.timezone.utc)
-        .replace(microsecond=0)
-        .astimezone(LOGGING_TZ)
-        .isoformat(sep="T")
-    )
+L = logging.getLogger("vayu")
+L.addHandler(logging.NullHandler())
 
-
-formatter = logging.Formatter("[%(asctime)s] %(levelname)s> %(message)s")
-logging.Formatter.formatTime = _format_time
-
-_asyncio_logger = logging.getLogger("asyncio")
-L = logging.getLogger()
-
-_asyncio_logger.setLevel(logging.WARNING)
-L.setLevel(os.getenv("LOG_LEVEL", "INFO").upper())
-
-_handler = logging.StreamHandler(sys.stdout)
-_handler.setLevel(logging.INFO)
-_handler.setFormatter(formatter)
-L.addHandler(_handler)
-_asyncio_logger.addHandler(_handler)
 
 def _rss_gib():
     try:
@@ -37,6 +24,7 @@ def _rss_gib():
             return int(f.read().split()[1]) * os.sysconf("SC_PAGE_SIZE") / (1 << 30)
     except OSError:
         import psutil
+
         return psutil.Process().memory_info().rss / (1 << 30)
 
 
@@ -51,4 +39,43 @@ L.w = L.warning
 L.c = L.critical
 L.mem = mem
 
-__all___ = [L]
+
+def configure(
+    level: Optional[str] = None,
+    tz: Optional[str] = None,
+    stream=sys.stdout,
+    fmt: str = "[%(asctime)s] %(levelname)s> %(message)s",
+) -> None:
+    """Configure the vayu logger with a stdout handler and timezone-aware timestamps.
+
+    Off by default so that importing the library does not mutate global logging
+    state. Call once at application startup to opt in.
+
+    Args:
+        level: log level (default: env var LOG_LEVEL, else "INFO").
+        tz: IANA timezone for timestamps (default: env var TZ, else "UTC").
+        stream: handler output stream.
+        fmt: log record format.
+    """
+    level = (level or os.getenv("LOG_LEVEL", "INFO")).upper()
+    zone = ZoneInfo(tz or os.getenv("TZ", "UTC"))
+
+    class _TzFormatter(logging.Formatter):
+        def formatTime(self, record, datefmt=None):
+            return (
+                datetime.datetime.fromtimestamp(record.created, datetime.timezone.utc)
+                .replace(microsecond=0)
+                .astimezone(zone)
+                .isoformat(sep="T")
+            )
+
+    for existing in list(L.handlers):
+        if not isinstance(existing, logging.NullHandler):
+            L.removeHandler(existing)
+
+    handler = logging.StreamHandler(stream)
+    handler.setFormatter(_TzFormatter(fmt))
+    L.addHandler(handler)
+    L.setLevel(level)
+    L.propagate = False
+    logging.getLogger("asyncio").setLevel(logging.WARNING)

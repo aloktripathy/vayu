@@ -1,6 +1,6 @@
 version = 1
 revision = 3
-requires-python = "==3.13.0"
+requires-python = "==3.13.*"
 
 [[package]]
 name = "aiofiles"
@@ -515,21 +515,19 @@ wheels = [
 
 [[package]]
 name = "vayulib"
-version = "0.4.0"
+version = "0.6.0"
 source = { editable = "." }
 dependencies = [
     { name = "aiofiles" },
     { name = "aiohttp" },
     { name = "orjson" },
-    { name = "pandas" },
-    { name = "pandas-stubs" },
-    { name = "pytest" },
 ]
 
 [package.optional-dependencies]
 data = [
     { name = "numpy" },
     { name = "pandas" },
+    { name = "pandas-stubs" },
     { name = "plotly" },
 ]
 
@@ -537,6 +535,10 @@ data = [
 dev = [
     { name = "black" },
     { name = "coverage" },
+    { name = "numpy" },
+    { name = "pandas" },
+    { name = "pandas-stubs" },
+    { name = "plotly" },
     { name = "pytest" },
     { name = "pytest-asyncio" },
 ]
@@ -547,11 +549,9 @@ requires-dist = [
     { name = "aiohttp", specifier = ">=3.13.2,<4" },
     { name = "numpy", marker = "extra == 'data'", specifier = ">=2.3.0,<3" },
     { name = "orjson", specifier = ">=3.11.7" },
-    { name = "pandas", specifier = "==2.3.3" },
     { name = "pandas", marker = "extra == 'data'", specifier = ">=2.3.3,<3" },
-    { name = "pandas-stubs", specifier = "==2.3.2.250926" },
+    { name = "pandas-stubs", marker = "extra == 'data'", specifier = "==2.3.2.250926" },
     { name = "plotly", marker = "extra == 'data'", specifier = ">=6.3.1,<7" },
-    { name = "pytest", specifier = ">=8.4.2,<9" },
 ]
 provides-extras = ["data"]
 
@@ -559,8 +559,11 @@ provides-extras = ["data"]
 dev = [
     { name = "black", specifier = ">=25.9.0,<26" },
     { name = "coverage", specifier = ">=7.11.0" },
+    { name = "numpy", specifier = ">=2.3.0,<3" },
+    { name = "pandas", specifier = ">=2.3.3,<3" },
+    { name = "pandas-stubs", specifier = "==2.3.2.250926" },
+    { name = "plotly", specifier = ">=6.3.1,<7" },
     { name = "pytest", specifier = ">=8.4.2,<9" },
-    { name = "pytest-asyncio", specifier = ">=1.2.0" },
     { name = "pytest-asyncio", specifier = ">=1.2.0,<2" },
 ]
 

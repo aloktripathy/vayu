@@ -1,23 +1,10 @@
 import asyncio
 import datetime as dt
-import os
-from dataclasses import dataclass, replace
-from logging import Logger
-from typing import Dict, Callable, Tuple, List, Union, Type, Sequence, Iterable
+import random
 import time
 from functools import wraps
-from operator import attrgetter
-import random
-from zoneinfo import ZoneInfo
-
-
-MIN_FLOAT = float("-inf")
-MAX_FLOAT = float("inf")
-TZ = ZoneInfo(os.getenv("TZ")) if os.getenv("TZ") else dt.datetime.now().astimezone().tzinfo
-TypeException = Type[Exception]
-
-TaskType = Tuple[Callable, List, Dict]
-Comparable = Union[None, dt.date, dt.datetime, int, float]
+from logging import Logger
+from typing import Callable, Dict, Iterable, Tuple, Type, Union
 
 
 def camel_or_space_to_snake(s):
@@ -25,70 +12,7 @@ def camel_or_space_to_snake(s):
     return "".join(["_" + c.lower() if c.isupper() else c for c in s]).lstrip("_")
 
 
-@dataclass
-class Interval:
-    start: Comparable
-    end: Comparable
-
-    def intersects(self, other: "Interval") -> bool:
-        return self.start <= other.end and other.start <= self.end
-
-    def intersection(self, other: "Interval") -> "Interval":
-        if not self.intersects(other):
-            raise ValueError("No intersection possible")
-
-        return replace(self, start=max(self.start, other.start), end=min(self.end, other.end))
-
-    @classmethod
-    def union(cls, intervals: Sequence["Interval"], allow_gaps: bool = False) -> "Interval":
-        # TODO: Fix this: should have a signature same as intersection.
-        if len(intervals) == 0:
-            raise AssertionError("Length of intervals should at least be 1")
-        if len(intervals) == 1:
-            return intervals[0]
-
-        intervals = sorted(intervals, key=attrgetter("start"))
-        if not allow_gaps:
-            for i in range(len(intervals) - 1):
-                first = intervals[i]
-                second = intervals[i + 1]
-                if first.end < second.start:
-                    raise ValueError(f"Gaps not supported in interval union")
-
-        return cls(start=intervals[0].start, end=intervals[-1].end)
-
-    @property
-    def range(self) -> Comparable:
-        return self.end - self.start
-
-    def _validate(self):
-        assert self.start < self.end, "start value should be less than equal to end"
-
-    def __post_init__(self):
-        self._validate()
-
-    def __or__(self, other) -> "Interval":
-        return self.__class__.union([self, other])
-
-    def __and__(self, other) -> "Interval":
-        return self.intersection(other)
-
-    def __sub__(self, other: Comparable) -> "Interval":
-        return self.__class__(start=self.start - other, end=self.end - other)
-
-    def __add__(self, other: Comparable) -> "Interval":
-        return self.__class__(start=self.start + other, end=self.end + other)
-
-    def __mul__(self, other) -> "Interval":
-        return self.__class__(start=self.start * other, end=self.end * other)
-
-    def __contains__(self, item: Union[Comparable, "Interval"]):
-        if isinstance(item, Interval):
-            return item.start in self and item.end in self
-        return self.start <= item <= self.end
-
-    def __str__(self):
-        return f"[{self.start} — {self.end}]"
+_ExcType = Type[Exception]
 
 
 class retry:  # noqa
@@ -96,7 +20,7 @@ class retry:  # noqa
 
     def __init__(
         self,
-        exception_to_check: Union[TypeException, Tuple[TypeException]],
+        exception_to_check: Union[_ExcType, Tuple[_ExcType]],
         tries: int = 4,
         delay: float = 1,
         backoff: float = 2,
