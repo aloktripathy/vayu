@@ -1,5 +1,6 @@
 import asyncio
 import datetime as dt
+import inspect
 import random
 import time
 from functools import wraps
@@ -41,7 +42,7 @@ class retry:  # noqa
         self._log_fn = logger.warning if logger else print
 
     def __call__(self, fn):
-        is_async = asyncio.iscoroutinefunction(fn)
+        is_async = inspect.iscoroutinefunction(fn)
         if not is_async:
 
             @wraps(fn)

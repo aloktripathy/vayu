@@ -1,4 +1,5 @@
 import asyncio
+import inspect
 import secrets
 import threading
 from abc import ABC, abstractmethod
@@ -148,7 +149,7 @@ class Cache(ABC):
 
         @auto_adapt_to_methods
         def decorator(func):
-            if asyncio.iscoroutinefunction(func):
+            if inspect.iscoroutinefunction(func):
                 return self._make_async_wrapper(func, serializer, ttl, prefix, key, log)
             else:
                 return self._make_sync_wrapper(func, serializer, ttl, prefix, key, log)

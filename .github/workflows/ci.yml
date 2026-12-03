@@ -9,8 +9,11 @@ on:
 jobs:
   test-and-coverage:
     runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        python: ["3.13", "3.14"]
     container:
-      image: python:3.13-slim
+      image: python:${{ matrix.python }}-slim
     steps:
       - name: Check out code
         uses: actions/checkout@v4
