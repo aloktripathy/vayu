@@ -7,10 +7,14 @@ on:
     branches: [ "main" ]
 
 jobs:
-  test-and-coverage:
+  tests:
+    name: tests (${{ matrix.python }})
     runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        python: ["3.13", "3.14"]
     container:
-      image: python:3.13-slim
+      image: python:${{ matrix.python }}-slim
     steps:
       - name: Check out code
         uses: actions/checkout@v4
@@ -26,3 +30,13 @@ jobs:
 
       - name: Check coverage threshold
         run: uv run coverage report --fail-under=75
+
+  # Branch protection requires a check named test-and-coverage. It runs even when a version fails
+  # (a skipped required check would count as passing) and passes only when every version did.
+  test-and-coverage:
+    needs: tests
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - name: Require every Python version to pass
+        run: test "${{ needs.tests.result }}" = "success"

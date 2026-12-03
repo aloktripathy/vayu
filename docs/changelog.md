@@ -10,6 +10,13 @@ bump in `pyproject.toml` lands on `main`.
 
 ## Highlights by version
 
+### 0.6.2
+
+- Supports Python 3.14: `requires-python` is now `>=3.13`, and CI runs the
+  tests on 3.13 and 3.14.
+- `cached` and `retry` detect async functions with `inspect.iscoroutinefunction`,
+  since `asyncio.iscoroutinefunction` is deprecated in 3.14.
+
 ### 0.6.1
 
 - Docstring sweep across `aio`, `interval`, `time_utils`, `cache`, `parallel`

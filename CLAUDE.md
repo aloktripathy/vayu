@@ -56,4 +56,4 @@ uv sync
 
 - pytest with pytest-asyncio (asyncio_mode = "auto")
 - Async tests don't need explicit `@pytest.mark.asyncio` marker
-- Black formatting: 100 char line length, Python 3.13 target
+- Black formatting: 100 char line length, Python 3.13 and 3.14 targets
